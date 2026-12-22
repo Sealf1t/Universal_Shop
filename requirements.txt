@@ -1,0 +1,16 @@
+
+fastapi
+uvicorn[standard]
+fastui
+fastui[fastapi]
+sqlalchemy[asyncio]
+asyncpg
+alembic
+pydantic
+pydantic-settings
+python-dotenv
+email-validator
+pwdlib[argon2]
+PyJWT
+python-multipart
+stripe

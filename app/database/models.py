@@ -1,0 +1,249 @@
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    String,
+    Integer,
+    Boolean,
+    Text,
+    ForeignKey,
+    Numeric,
+    DateTime
+)
+
+from sqlalchemy.orm import (
+    Mapped,
+    mapped_column,
+    relationship
+)
+
+from app.database.connection import Base
+
+
+class ShopSettings(Base):
+    __tablename__ = "shop_settings"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(150),
+        default="My Shop"
+    )
+
+    description: Mapped[str] = mapped_column(
+        Text,
+        default=""
+    )
+
+    theme: Mapped[str] = mapped_column(
+        String(50),
+        default="coffee"
+    )
+
+    primary_color: Mapped[str] = mapped_column(
+        String(20),
+        default="#795548"
+    )
+
+    currency: Mapped[str] = mapped_column(
+        String(3),
+        default="EUR"
+    )
+
+
+class Category(Base):
+    __tablename__ = "categories"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(100)
+    )
+
+    slug: Mapped[str] = mapped_column(
+        String(120),
+        unique=True
+    )
+
+    products = relationship(
+        "Product",
+        back_populates="category"
+    )
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    name: Mapped[str] = mapped_column(
+        String(150)
+    )
+
+    description: Mapped[str] = mapped_column(
+        Text,
+        default=""
+    )
+
+    price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2)
+    )
+
+    is_active: Mapped[bool] = mapped_column(
+        Boolean,
+        default=True
+    )
+
+    category_id: Mapped[int | None] = mapped_column(
+        ForeignKey("categories.id"),
+        nullable=True
+    )
+
+    category = relationship(
+        "Category",
+        back_populates="products"
+    )
+
+    images = relationship(
+        "ProductImage",
+        back_populates="product",
+        cascade="all, delete-orphan"
+    )
+
+
+class ProductImage(Base):
+    __tablename__ = "product_images"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    image_path: Mapped[str] = mapped_column(
+        String(500)
+    )
+
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id")
+    )
+
+    product = relationship(
+        "Product",
+        back_populates="images"
+    )
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    email: Mapped[str] = mapped_column(
+        String(255),
+        unique=True
+    )
+
+    password_hash: Mapped[str] = mapped_column(
+        String(255)
+    )
+
+    is_admin: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False
+    )
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    customer_email: Mapped[str] = mapped_column(
+        String(255)
+    )
+
+    total_price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2)
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        default="pending"
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=datetime.utcnow
+    )
+
+    items = relationship(
+        "OrderItem",
+        back_populates="order",
+        cascade="all, delete-orphan"
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id")
+    )
+
+    product_id: Mapped[int | None] = mapped_column(
+        ForeignKey("products.id"),
+        nullable=True
+    )
+
+    product_name: Mapped[str] = mapped_column(
+        String(150)
+    )
+
+    quantity: Mapped[int] = mapped_column(
+        Integer
+    )
+
+    price: Mapped[Decimal] = mapped_column(
+        Numeric(10, 2)
+    )
+
+    order = relationship(
+        "Order",
+        back_populates="items"
+    )
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+    order_id: Mapped[int] = mapped_column(
+        ForeignKey("orders.id")
+    )
+
+    provider_payment_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        unique=True
+    )
+
+    status: Mapped[str] = mapped_column(
+        String(30),
+        default="pending"
+    )
