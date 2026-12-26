@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
-from app.database.models import Product, ProductImage
+from app.database.models import Product, ProductImage, Category 
 from app.schemas.products import (
     ProductCreate,
     ProductUpdate,
@@ -54,12 +54,41 @@ async def update_product(
     return product
     
 
+@router.delete("/{product_id}", status_code=204)
+async def deactivate_product(
+    product_id: int,
+    admin=Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    product = await db.get(Product, product_id)
+
+    if product is None or not product.is_active:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found",
+        )
+
+    product.is_active = False
+
+    await db.commit()
+
+
 @router.post("/", response_model=ProductResponse, status_code=201)
 async def create_product(
     product_data: ProductCreate,
     admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+
+    if product_data.category_id is not None:
+        category = await db.get(Category, product_data.category_id)
+
+        if category is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Category not found",
+            )
+    
     product = Product(
         name=product_data.name.strip(),
         description=product_data.description,
