@@ -40,13 +40,24 @@ async def save_image(file: UploadFile) -> str:
                 detail="Unsupported image format"
             )
 
-        extension = ALLOWED_FORMATS[image.format]
+        extension = ".jpg"
         filename = f"{uuid.uuid4().hex}{extension}"
 
         path = UPLOAD_DIR / filename
 
         image.thumbnail((1600, 1600))
-        image.convert("RGB").save(
+        
+        if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+            image = image.convert("RGBA")
+
+            background = Image.new("RGB", image.size, (255, 255, 255))
+            background.paste(image, mask=image.getchannel("A"))
+
+            image = background
+        else:
+            image = image.convert("RGB")
+
+        image.save(
             path,
             format="JPEG",
             quality=85
