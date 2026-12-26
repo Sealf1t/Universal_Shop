@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.database.models import Product, ProductImage
+from app.services.dependencies import get_current_admin
 from app.services.image_service import save_image
 
 
@@ -74,6 +75,7 @@ async def get_product(
 async def upload_product_image(
     product_id: int,
     file: UploadFile = File(...),
+    admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
     product = await db.get(Product, product_id)
