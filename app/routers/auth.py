@@ -2,7 +2,15 @@
 import secrets
 from hmac import compare_digest
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Request,
+    Response,
+    status,
+)
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,9 +44,11 @@ def set_auth_cookie(response: Response, user_id: int) -> None:
     )
 
 
-def verify_csrf(request: Request) -> None:
+def verify_csrf(
+    request: Request,
+    header_token: str | None = None,
+) -> None:
     cookie_token = request.cookies.get("csrf_token")
-    header_token = request.headers.get("X-CSRF-Token")
 
     if (
         not cookie_token
@@ -73,9 +83,10 @@ async def register(
     data: UserRegister,
     request: Request,
     response: Response,
+    csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     db: AsyncSession = Depends(get_db),
 ):
-    verify_csrf(request)
+    verify_csrf(request, csrf_token)
 
     email = str(data.email).lower()
 
@@ -121,9 +132,10 @@ async def login(
     data: UserLogin,
     request: Request,
     response: Response,
+    csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
     db: AsyncSession = Depends(get_db),
 ):
-    verify_csrf(request)
+    verify_csrf(request, csrf_token)
 
     email = str(data.email).lower()
 
