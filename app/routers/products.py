@@ -42,6 +42,15 @@ async def update_product(
 
     update_data = product_data.model_dump(exclude_unset=True)
 
+    if "category_id" in update_data and update_data["category_id"] is not None:
+        category = await db.get(Category, update_data["category_id"])
+
+        if category is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Category not found",
+            )
+
     for field, value in update_data.items():
         if field == "name" and value is not None:
             value = value.strip()
