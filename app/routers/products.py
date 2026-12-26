@@ -18,6 +18,8 @@ from app.schemas.products import (
 from app.services.dependencies import get_current_admin
 from app.services.image_service import save_image
 
+from pathlib import Path
+
 router = APIRouter(
     prefix="/products",
     tags=["Products"],
@@ -168,6 +170,7 @@ async def upload_product_image(
     admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
+    
     product = await db.get(Product, product_id)
 
     if product is None:
@@ -191,3 +194,64 @@ async def upload_product_image(
         "message": "Image uploaded",
         "image": image.image_path,
     }
+
+@router.get("/{product_id}/images")
+async def get_product_images(
+    product_id: int,
+    admin=Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    product = await db.get(Product, product_id)
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found",
+        )
+
+    result = await db.execute(
+        select(ProductImage).where(
+            ProductImage.product_id == product_id
+        )
+    )
+
+    images = result.scalars().all()
+
+    return [
+        {
+            "id": image.id,
+            "image_path": image.image_path,
+        }
+        for image in images
+    ]
+
+
+@router.delete("/{product_id}/images/{image_id}", status_code=204)
+async def delete_product_image(
+    product_id: int,
+    image_id: int,
+    admin=Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(ProductImage).where(
+            ProductImage.id == image_id,
+            ProductImage.product_id == product_id
+        )
+    )
+
+    image = result.scalar_one_or_none()
+
+    if image is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Image not found"
+        )
+
+    image_path = Path("uploads") / Path(image.image_path).name
+
+    await db.delete(image)
+    await db.commit()
+
+    if image_path.is_file():
+        image_path.unlink()
