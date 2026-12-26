@@ -1,4 +1,3 @@
-
 from fastapi import (
     APIRouter,
     Depends,
@@ -11,15 +10,68 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
 from app.database.models import Product, ProductImage
+from app.schemas.products import (
+    ProductCreate,
+    ProductUpdate,
+    ProductResponse,
+)
 from app.services.dependencies import get_current_admin
 from app.services.image_service import save_image
-
 
 router = APIRouter(
     prefix="/products",
     tags=["Products"],
 )
 
+
+
+@router.patch("/{product_id}", response_model=ProductResponse)
+async def update_product(
+    product_id: int,
+    product_data: ProductUpdate,
+    admin=Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    product = await db.get(Product, product_id)
+
+    if product is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found",
+        )
+
+    update_data = product_data.model_dump(exclude_unset=True)
+
+    for field, value in update_data.items():
+        if field == "name" and value is not None:
+            value = value.strip()
+
+        setattr(product, field, value)
+
+    await db.commit()
+    await db.refresh(product)
+
+    return product
+    
+
+@router.post("/", response_model=ProductResponse, status_code=201)
+async def create_product(
+    product_data: ProductCreate,
+    admin=Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    product = Product(
+        name=product_data.name.strip(),
+        description=product_data.description,
+        price=product_data.price,
+        category_id=product_data.category_id,
+    )
+
+    db.add(product)
+    await db.commit()
+    await db.refresh(product)
+
+    return product
 
 @router.get("/")
 async def get_products(
