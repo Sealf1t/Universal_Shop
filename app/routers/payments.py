@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -57,6 +58,83 @@ async def create_payment(
     )
 
     db.add(payment)
+    await db.commit()
+    await db.refresh(payment)
+
+    return payment
+
+
+@router.patch(
+    "/{payment_id}/simulate-success",
+    response_model=PaymentResponse,
+)
+async def simulate_payment_success(
+    payment_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Payment).options(selectinload(Payment.order)).join(Order).where(
+            Payment.id == payment_id,
+            Order.customer_email == user.email,
+        )
+    )
+    payment = result.scalar_one_or_none()
+
+    if payment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    if payment.status != "pending":
+        raise HTTPException(
+            status_code=400,
+            detail="Payment has already been processed",
+        )
+
+    payment.status = "succeeded"
+    payment.order.status = "paid"
+
+    await db.commit()
+    await db.refresh(payment)
+
+    return payment
+
+
+@router.patch(
+    "/{payment_id}/simulate-failure",
+    response_model=PaymentResponse,
+)
+async def simulate_payment_failure(
+    payment_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Payment)
+        .join(Order)
+        .where(
+            Payment.id == payment_id,
+            Order.customer_email == user.email,
+        )
+    )
+    payment = result.scalar_one_or_none()
+
+    if payment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    if payment.status != "pending":
+        raise HTTPException(
+            status_code=400,
+            detail="Payment has already been processed",
+        )
+
+    payment.status = "failed"
+
     await db.commit()
     await db.refresh(payment)
 

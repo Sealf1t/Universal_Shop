@@ -1,6 +1,9 @@
 import pytest
 from decimal import Decimal
 
+from sqlalchemy import select
+from app.database.models import Order
+
 from app.database.models import User, Order, Payment
 
 
@@ -228,3 +231,110 @@ async def test_create_payment_rejects_cancelled_order(
     )
 
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_payment_success_simulation(payment_client, db_session):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+    await db_session.refresh(payment)
+
+    response = await payment_client.patch(
+        f"/payments/{payment.id}/simulate-success"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "succeeded"
+
+    await db_session.refresh(order)
+
+    assert order.status == "paid"
+
+
+@pytest.mark.asyncio
+async def test_payment_failure_simulation(payment_client, db_session):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+    await db_session.refresh(payment)
+
+    response = await payment_client.patch(
+        f"/payments/{payment.id}/simulate-failure"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "failed"
+
+
+@pytest.mark.asyncio
+async def test_completed_payment_cannot_be_processed_again(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="succeeded",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+    await db_session.refresh(payment)
+
+    response = await payment_client.patch(
+        f"/payments/{payment.id}/simulate-failure"
+    )
+
