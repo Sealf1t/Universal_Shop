@@ -34,4 +34,4 @@ uploads/
 Thumbs.db
 
 # Local database test
-test_db.py
+tests
