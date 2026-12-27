@@ -86,3 +86,18 @@ async def create_order(
     order = result.scalar_one()
 
     return order
+
+
+@router.get("/", response_model=list[OrderResponse])
+async def get_my_orders(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.customer_email == user.email)
+        .order_by(Order.created_at.desc())
+    )
+
+    return result.scalars().all()
