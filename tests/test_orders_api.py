@@ -477,3 +477,99 @@ async def test_user_cannot_get_another_users_order(
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Order not found"
+
+# Отмена заказов
+@pytest.mark.asyncio
+async def test_cancel_order_success(auth_client, db_session):
+    await register_test_user(auth_client, "cancel_order@example.com")
+
+    product = await create_test_product(
+        db_session, "Cancel Product", "30.00"
+    )
+
+    create_response = await auth_client.post(
+        "/orders/",
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    order_id = create_response.json()["id"]
+
+    response = await auth_client.patch(
+        f"/orders/{order_id}/cancel"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+
+
+@pytest.mark.asyncio
+async def test_cancel_nonexistent_order_returns_404(auth_client):
+    await register_test_user(auth_client, "missing_cancel@example.com")
+
+    response = await auth_client.patch("/orders/999999/cancel")
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_user_cannot_cancel_another_users_order(
+    auth_client, db_session
+):
+    await register_test_user(auth_client, "cancel_owner@example.com")
+
+    product = await create_test_product(
+        db_session, "Private Cancel Product", "40.00"
+    )
+
+    create_response = await auth_client.post(
+        "/orders/",
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    order_id = create_response.json()["id"]
+
+    csrf_response = await auth_client.get("/auth/csrf")
+    csrf_token = csrf_response.json()["csrf_token"]
+
+    logout_response = await auth_client.post(
+        "/auth/logout",
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert logout_response.status_code == 200
+
+    await register_test_user(auth_client, "other_cancel_user@example.com")
+
+    response = await auth_client.patch(
+        f"/orders/{order_id}/cancel"
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_cancel_order_with_non_pending_status_returns_400(
+    auth_client, db_session
+):
+    await register_test_user(auth_client, "paid_order@example.com")
+
+    product = await create_test_product(
+        db_session, "Paid Product", "50.00"
+    )
+
+    create_response = await auth_client.post(
+        "/orders/",
+        json={"items": [{"product_id": product.id, "quantity": 1}]},
+    )
+
+    order_id = create_response.json()["id"]
+
+    order = await db_session.get(Order, order_id)
+    order.status = "paid"
+    await db_session.commit()
+
+    response = await auth_client.patch(
+        f"/orders/{order_id}/cancel"
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Order cannot be cancelled"
