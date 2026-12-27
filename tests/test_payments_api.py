@@ -95,3 +95,136 @@ async def test_get_nonexistent_payment_returns_404(payment_client):
     response = await payment_client.get("/payments/999999")
 
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_user_cannot_create_payment_for_another_users_order(
+    payment_client,
+    db_session,
+):
+    other_user = User(
+        email="other@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(other_user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=other_user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    response = await payment_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_user_cannot_get_another_users_payment(
+    payment_client,
+    db_session,
+):
+    other_user = User(
+        email="otherpayment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(other_user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=other_user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+    await db_session.refresh(payment)
+
+    response = await payment_client.get(
+        f"/payments/{payment.id}"
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_create_payment_rejects_duplicate(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    existing_payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(existing_payment)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    response = await payment_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert response.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_create_payment_rejects_cancelled_order(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="cancelled",
+    )
+    db_session.add(order)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    response = await payment_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert response.status_code == 400
