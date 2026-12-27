@@ -39,6 +39,11 @@ async def setup_database():
 
     yield
 
+@pytest_asyncio.fixture
+async def db_session(setup_database):
+    async with TestSessionLocal() as session:
+        yield session
+
     # Удаляем таблицы после теста
     async with test_engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
