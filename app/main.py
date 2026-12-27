@@ -5,6 +5,8 @@ from app.config import settings
 from app.routers.auth import router as auth_router
 from app.routers import products
 
+from app.routers.pages import router as pages_router
+
 
 
 app = FastAPI(
@@ -16,6 +18,7 @@ app = FastAPI(
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(products.router)
+app.include_router(pages_router)
 
 
 @app.get("/")
