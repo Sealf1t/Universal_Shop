@@ -191,6 +191,12 @@ class Order(Base):
         cascade="all, delete-orphan"
     )
 
+    payments = relationship(
+        "Payment",
+        back_populates="order",
+        cascade="all, delete-orphan"
+    )
+
 
 class OrderItem(Base):
     __tablename__ = "order_items"
@@ -246,4 +252,9 @@ class Payment(Base):
     status: Mapped[str] = mapped_column(
         String(30),
         default="pending"
+    )
+
+    order = relationship(
+        "Order",
+        back_populates="payments"
     )

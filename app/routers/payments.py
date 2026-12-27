@@ -1,0 +1,92 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database.connection import get_db
+from app.database.models import Order, Payment, User
+from app.schemas.payments import PaymentCreate, PaymentResponse
+from app.services.dependencies import get_current_user
+
+
+router = APIRouter(prefix="/payments", tags=["Payments"])
+
+
+@router.post(
+    "/",
+    response_model=PaymentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_payment(
+    payment_data: PaymentCreate,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Order).where(
+            Order.id == payment_data.order_id,
+            Order.customer_email == user.email,
+        )
+    )
+    order = result.scalar_one_or_none()
+
+    if order is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Order not found",
+        )
+
+    if order.status != "pending":
+        raise HTTPException(
+            status_code=400,
+            detail="Order cannot be paid",
+        )
+
+    existing_payment = await db.execute(
+        select(Payment).where(Payment.order_id == order.id)
+    )
+
+    if existing_payment.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Payment already exists",
+        )
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+
+    db.add(payment)
+    await db.commit()
+    await db.refresh(payment)
+
+    return payment
+
+
+@router.get(
+    "/{payment_id}",
+    response_model=PaymentResponse,
+)
+async def get_payment(
+    payment_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Payment)
+        .join(Order)
+        .where(
+            Payment.id == payment_id,
+            Order.customer_email == user.email,
+        )
+    )
+
+    payment = result.scalar_one_or_none()
+
+    if payment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    return payment

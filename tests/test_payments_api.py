@@ -1,0 +1,97 @@
+import pytest
+from decimal import Decimal
+
+from app.database.models import User, Product, Order, Payment
+
+
+@pytest.mark.asyncio
+async def test_create_payment_success(auth_client, db_session):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    response = await auth_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["order_id"] == order.id
+    assert data["status"] == "pending"
+    assert data["provider_payment_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_create_payment_rejects_nonexistent_order(auth_client):
+    response = await auth_client.post(
+        "/payments/",
+        json={"order_id": 999999},
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_create_payment_requires_authentication(client, db_session):
+    response = await client.post(
+        "/payments/",
+        json={"order_id": 1},
+    )
+
+    assert response.status_code in (401, 403)
+
+
+@pytest.mark.asyncio
+async def test_get_payment_success(auth_client, db_session):
+    user = User(
+        email="getpayment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("75.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+    await db_session.refresh(payment)
+
+    response = await auth_client.get(f"/payments/{payment.id}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["id"] == payment.id
+    assert data["order_id"] == order.id
+    assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_get_nonexistent_payment_returns_404(auth_client):
+    response = await auth_client.get("/payments/999999")
+
+    assert response.status_code == 404

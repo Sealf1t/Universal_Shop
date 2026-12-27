@@ -9,6 +9,7 @@ from app.routers.pages import router as pages_router
 from app.routers.categories import router as categories_router
 
 from app.routers.orders import router as orders_router
+from app.routers.payments import router as payments_router
 
 
 app = FastAPI(
@@ -23,6 +24,7 @@ app.include_router(products.router)
 app.include_router(pages_router)
 app.include_router(categories_router)
 app.include_router(orders_router)
+app.include_router(payments_router)
 
 
 @app.get("/")
