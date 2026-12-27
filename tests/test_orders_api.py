@@ -397,3 +397,83 @@ async def test_get_my_orders_requires_authentication(client):
     response = await client.get("/orders/")
 
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_get_order_success(auth_client, db_session):
+    await register_test_user(auth_client, "get_order@example.com")
+
+    product = await create_test_product(
+        db_session, "Test Product", "30.00"
+    )
+
+    create_response = await auth_client.post(
+        "/orders/",
+        json={
+            "items": [
+                {"product_id": product.id, "quantity": 2}
+            ]
+        },
+    )
+
+    assert create_response.status_code == 201
+    order_id = create_response.json()["id"]
+
+    response = await auth_client.get(f"/orders/{order_id}")
+
+    assert response.status_code == 200
+    assert response.json()["id"] == order_id
+    assert response.json()["customer_email"] == "get_order@example.com"
+    assert response.json()["total_price"] == "60.00"
+    assert len(response.json()["items"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_get_nonexistent_order_returns_404(auth_client):
+    await register_test_user(auth_client, "missing_order@example.com")
+
+    response = await auth_client.get("/orders/999999")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Order not found"
+
+
+@pytest.mark.asyncio
+async def test_user_cannot_get_another_users_order(
+    auth_client, db_session
+):
+    await register_test_user(auth_client, "order_owner@example.com")
+
+    product = await create_test_product(
+        db_session, "Private Product", "40.00"
+    )
+
+    create_response = await auth_client.post(
+        "/orders/",
+        json={
+            "items": [
+                {"product_id": product.id, "quantity": 1}
+            ]
+        },
+    )
+
+    order_id = create_response.json()["id"]
+
+    # Выходим из аккаунта.
+    csrf_response = await auth_client.get("/auth/csrf")
+    csrf_token = csrf_response.json()["csrf_token"]
+
+    logout_response = await auth_client.post(
+        "/auth/logout",
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert logout_response.status_code == 200
+
+    # Регистрируем другого пользователя.
+    await register_test_user(auth_client, "other_user@example.com")
+
+    response = await auth_client.get(f"/orders/{order_id}")
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Order not found"
