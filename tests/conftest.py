@@ -8,7 +8,7 @@ from app.database.connection import Base, get_db
 import app.database.models
 
 from app.main import app
-from app.services.dependencies import get_current_admin
+from app.services.dependencies import get_current_admin, get_current_user
 from sqlalchemy.engine import URL
 
 from types import SimpleNamespace
@@ -59,6 +59,13 @@ async def override_get_current_admin():
         is_admin=True,
     )
 
+async def override_get_current_user():
+    return SimpleNamespace(
+        id=1,
+        email="payment@example.com",
+        is_admin=False,
+    )
+
 @pytest_asyncio.fixture
 async def client(setup_database):
     app.dependency_overrides[get_db] = override_get_db
@@ -86,3 +93,18 @@ async def auth_client(setup_database):
             yield test_client
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+@pytest_asyncio.fixture
+async def payment_client(setup_database):
+    app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_current_user] = override_get_current_user
+
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+        ) as test_client:
+            yield test_client
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        app.dependency_overrides.pop(get_current_user, None)
