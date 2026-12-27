@@ -166,8 +166,9 @@ async def login(
 async def logout(
     request: Request,
     response: Response,
+    csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
 ):
-    verify_csrf(request)
+    verify_csrf(request, csrf_token)
 
     response.delete_cookie(
         key="access_token",
