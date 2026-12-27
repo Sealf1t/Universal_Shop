@@ -19,9 +19,11 @@ env/
 .vscode/
 
 # Tests and cache
+__pycache__/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+*.pyc
 
 # Logs
 *.log
@@ -34,4 +36,4 @@ uploads/
 Thumbs.db
 
 # Local database test
-tests
+tests/test.db
