@@ -1,6 +1,12 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class ProductCreate(BaseModel):
@@ -31,6 +37,22 @@ class ProductUpdate(BaseModel):
         decimal_places=2
     )
     category_id: int | None = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @model_validator(mode="after")
+    def validate_required_fields(self):
+        for field in ("name", "price", "description"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+
+        return self
+
 
 
 class ProductResponse(BaseModel):
