@@ -22,6 +22,13 @@ class ProductCreate(BaseModel):
     )
     category_id: int | None = None
 
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
 
 class ProductUpdate(BaseModel):
     name: str | None = Field(
