@@ -1,3 +1,4 @@
+
 import pytest
 
 from decimal import Decimal
@@ -46,7 +47,7 @@ async def test_create_payment_success(payment_client, db_session):
     assert data["provider_payment_id"] == f"mock-payment-{data['id']}"
     assert data["payment_url"] == (
         f"http://localhost:8000/mock-payments/{data['id']}"
-)
+    )
 
 
 @pytest.mark.asyncio
@@ -411,3 +412,95 @@ async def test_regular_user_cannot_get_all_payments(payment_client):
     response = await payment_client.get("/payments/admin/all")
 
     assert response.status_code == 403
+
+
+
+@pytest.mark.asyncio
+async def test_mock_webhook_processes_successful_payment(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = create_test_order(user.email)
+    db_session.add(order)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    create_response = await payment_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert create_response.status_code == 201
+    payment_data = create_response.json()
+
+    webhook_response = await payment_client.post(
+        "/payments/webhook/mock",
+        json={
+            "provider_payment_id": payment_data["provider_payment_id"],
+            "status": "succeeded",
+            "test_signature": "valid-test-signature",
+        },
+    )
+
+    assert webhook_response.status_code == 200
+
+    payment = await db_session.get(Payment, payment_data["id"])
+    await db_session.refresh(order)
+
+    assert payment.status == "succeeded"
+    assert order.status == "paid"
+
+
+@pytest.mark.asyncio
+async def test_mock_webhook_rejects_repeated_notification(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = create_test_order(user.email)
+    db_session.add(order)
+    await db_session.commit()
+    await db_session.refresh(order)
+
+    create_response = await payment_client.post(
+        "/payments/",
+        json={"order_id": order.id},
+    )
+
+    assert create_response.status_code == 201
+    payment_data = create_response.json()
+
+    webhook_data = {
+        "provider_payment_id": payment_data["provider_payment_id"],
+        "status": "succeeded",
+        "test_signature": "valid-test-signature",
+    }
+
+    first_response = await payment_client.post(
+        "/payments/webhook/mock",
+        json=webhook_data,
+    )
+    assert first_response.status_code == 200
+
+    second_response = await payment_client.post(
+        "/payments/webhook/mock",
+        json=webhook_data,
+    )
+
+    assert second_response.status_code == 409
+

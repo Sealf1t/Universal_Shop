@@ -9,6 +9,7 @@ from app.schemas.payments import PaymentCreate, PaymentResponse
 from app.services.dependencies import get_current_user, get_current_admin
 
 from app.services.payment_providers.mock import MockPaymentProvider
+from app.schemas.payments import PaymentCreate, PaymentResponse, PaymentWebhook
 
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -210,3 +211,59 @@ async def get_payment(
         )
 
     return payment
+
+
+@router.post("/webhook/mock")
+async def mock_payment_webhook(
+    webhook_data: PaymentWebhook,
+    db: AsyncSession = Depends(get_db),
+):
+    provider = MockPaymentProvider()
+
+    payload = webhook_data.model_dump()
+
+    if not provider.verify_webhook(payload):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid webhook signature",
+        )
+
+    webhook_result = provider.parse_webhook(payload)
+
+    result = await db.execute(
+        select(Payment).options(
+            selectinload(Payment.order)
+        ).where(
+            Payment.provider_payment_id
+            == webhook_result["provider_payment_id"],
+            Payment.provider == "mock",
+        )
+    )
+    payment = result.scalar_one_or_none()
+
+    if payment is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Payment not found",
+        )
+
+    if payment.status != "pending":
+        raise HTTPException(
+            status_code=409,
+            detail="Payment has already been processed",
+        )
+
+    if webhook_result["status"] not in {"succeeded", "failed"}:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid payment status",
+        )
+
+    payment.status = webhook_result["status"]
+
+    if payment.status == "succeeded":
+        payment.order.status = "paid"
+
+    await db.commit()
+
+    return {"message": "Webhook processed"}

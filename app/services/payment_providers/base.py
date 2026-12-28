@@ -20,3 +20,8 @@ class PaymentProvider(ABC):
     def verify_webhook(self, payload: dict) -> bool:
         """Проверяет подлинность уведомления от провайдера."""
         pass
+
+    @abstractmethod
+    def parse_webhook(self, payload: dict) -> dict:
+        """Извлекает данные о результате платежа."""
+        pass

@@ -15,3 +15,10 @@ class PaymentResponse(BaseModel):
     payment_url: str | None = None
     provider_payment_id: str | None = None
     status: str
+
+
+class PaymentWebhook(BaseModel):
+    provider_payment_id: str = Field(min_length=1, max_length=255)
+    status: str
+    test_signature: str | None = None
+
