@@ -338,3 +338,80 @@ async def test_completed_payment_cannot_be_processed_again(
         f"/payments/{payment.id}/simulate-failure"
     )
 
+
+@pytest.mark.asyncio
+async def test_get_my_payments(payment_client, db_session):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    order = Order(
+        customer_email=user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+
+    response = await payment_client.get("/payments/")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_get_my_payments_excludes_other_users(
+    payment_client,
+    db_session,
+):
+    user = User(
+        email="payment@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    other_user = User(
+        email="other@example.com",
+        password_hash="hashed_password",
+        is_admin=False,
+    )
+    db_session.add_all([user, other_user])
+    await db_session.flush()
+
+    order = Order(
+        customer_email=other_user.email,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+
+    response = await payment_client.get("/payments/")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_get_my_payments_requires_auth(client):
+    response = await client.get("/payments/")
+
+    assert response.status_code == 401

@@ -141,6 +141,18 @@ async def simulate_payment_failure(
     return payment
 
 
+@router.get("/", response_model=list[PaymentResponse])
+async def get_my_payments(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+):
+    result = await db.execute(
+        select(Payment).join(Order).where(Order.customer_email == user.email).order_by(Payment.id.desc())
+    )
+
+    return result.scalars().all()
+
+
 @router.get(
     "/{payment_id}",
     response_model=PaymentResponse,
