@@ -306,22 +306,11 @@ async def test_payment_failure_simulation(payment_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_completed_payment_cannot_be_processed_again(
-    payment_client,
-    db_session,
-):
-    user = User(
-        email="payment@example.com",
-        password_hash="hashed_password",
-        is_admin=False,
-    )
-    db_session.add(user)
-    await db_session.flush()
-
+async def test_completed_payment_cannot_be_processed_again(payment_client, db_session):
     order = Order(
-        customer_email=user.email,
+        customer_email="payment@example.com",
         total_price=Decimal("100.00"),
-        status="pending",
+        status="paid",
     )
     db_session.add(order)
     await db_session.flush()
@@ -337,6 +326,9 @@ async def test_completed_payment_cannot_be_processed_again(
     response = await payment_client.patch(
         f"/payments/{payment.id}/simulate-failure"
     )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Payment has already been processed"
 
 
 @pytest.mark.asyncio
@@ -439,3 +431,10 @@ async def test_admin_can_get_all_payments(client, db_session):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_regular_user_cannot_get_all_payments(payment_client):
+    response = await payment_client.get("/payments/admin/all")
+
+    assert response.status_code == 403
