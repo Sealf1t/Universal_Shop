@@ -8,6 +8,8 @@ from app.database.models import Order, Payment, User
 from app.schemas.payments import PaymentCreate, PaymentResponse
 from app.services.dependencies import get_current_user, get_current_admin
 
+from app.services.payment_providers.mock import MockPaymentProvider
+
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
 
@@ -54,10 +56,27 @@ async def create_payment(
 
     payment = Payment(
         order_id=order.id,
+        provider="mock",
         status="pending",
     )
 
     db.add(payment)
+    await db.commit()
+    await db.refresh(payment)
+
+    provider = MockPaymentProvider()
+
+    payment_data_from_provider = await provider.create_payment(
+        payment_id=payment.id,
+        order_id=order.id,
+        amount=order.total_price,
+    )
+
+    payment.provider_payment_id = payment_data_from_provider[
+        "provider_payment_id"
+    ]
+    payment.payment_url = payment_data_from_provider["payment_url"]
+
     await db.commit()
     await db.refresh(payment)
 

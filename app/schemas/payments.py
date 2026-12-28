@@ -11,5 +11,7 @@ class PaymentResponse(BaseModel):
 
     id: int
     order_id: int
-    provider_payment_id: str | None
+    provider: str = "mock"
+    payment_url: str | None = None
+    provider_payment_id: str | None = None
     status: str

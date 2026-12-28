@@ -314,6 +314,16 @@ class Payment(Base):
         ForeignKey("orders.id")
     )
 
+    provider: Mapped[str] = mapped_column(
+        String(50),
+        default="mock"
+    )
+
+    payment_url: Mapped[str | None] = mapped_column(
+        String(500),
+        nullable=True
+    )
+
     provider_payment_id: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,

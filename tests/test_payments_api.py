@@ -42,7 +42,11 @@ async def test_create_payment_success(payment_client, db_session):
     data = response.json()
     assert data["order_id"] == order.id
     assert data["status"] == "pending"
-    assert data["provider_payment_id"] is None
+    assert data["provider"] == "mock"
+    assert data["provider_payment_id"] == f"mock-payment-{data['id']}"
+    assert data["payment_url"] == (
+        f"http://localhost:8000/mock-payments/{data['id']}"
+)
 
 
 @pytest.mark.asyncio
