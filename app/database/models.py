@@ -216,8 +216,30 @@ class Order(Base):
         primary_key=True
     )
 
+    customer_name: Mapped[str] = mapped_column(
+        String(150)
+    )
+
     customer_email: Mapped[str] = mapped_column(
         String(255)
+    )
+
+    customer_phone: Mapped[str] = mapped_column(
+        String(30)
+    )
+
+    delivery_method: Mapped[str] = mapped_column(
+        String(20)
+    )
+
+    delivery_address: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
+    )
+
+    comment: Mapped[str | None] = mapped_column(
+        Text,
+        nullable=True
     )
 
     total_price: Mapped[Decimal] = mapped_column(

@@ -1,10 +1,21 @@
 import pytest
+
 from decimal import Decimal
 
-from sqlalchemy import select
-from app.database.models import Order
-
 from app.database.models import User, Order, Payment
+
+
+def create_test_order(email, total_price="100.00", status="pending"):
+    return Order(
+        customer_name="Test Customer",
+        customer_email=email,
+        customer_phone="+79990000000",
+        delivery_method="pickup",
+        delivery_address=None,
+        comment=None,
+        total_price=Decimal(total_price),
+        status=status,
+    )
 
 
 @pytest.mark.asyncio
@@ -17,11 +28,7 @@ async def test_create_payment_success(payment_client, db_session):
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email)
     db_session.add(order)
     await db_session.commit()
     await db_session.refresh(order)
@@ -68,11 +75,7 @@ async def test_get_payment_success(payment_client, db_session):
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("75.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email, "75.00")
     db_session.add(order)
     await db_session.flush()
 
@@ -113,11 +116,7 @@ async def test_user_cannot_create_payment_for_another_users_order(
     db_session.add(other_user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=other_user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(other_user.email)
     db_session.add(order)
     await db_session.commit()
     await db_session.refresh(order)
@@ -143,11 +142,7 @@ async def test_user_cannot_get_another_users_payment(
     db_session.add(other_user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=other_user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(other_user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -179,11 +174,7 @@ async def test_create_payment_rejects_duplicate(
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -216,11 +207,7 @@ async def test_create_payment_rejects_cancelled_order(
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="cancelled",
-    )
+    order = create_test_order(user.email, status="cancelled")
     db_session.add(order)
     await db_session.commit()
     await db_session.refresh(order)
@@ -243,11 +230,7 @@ async def test_payment_success_simulation(payment_client, db_session):
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -281,11 +264,7 @@ async def test_payment_failure_simulation(payment_client, db_session):
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -306,10 +285,12 @@ async def test_payment_failure_simulation(payment_client, db_session):
 
 
 @pytest.mark.asyncio
-async def test_completed_payment_cannot_be_processed_again(payment_client, db_session):
-    order = Order(
-        customer_email="payment@example.com",
-        total_price=Decimal("100.00"),
+async def test_completed_payment_cannot_be_processed_again(
+    payment_client,
+    db_session,
+):
+    order = create_test_order(
+        "payment@example.com",
         status="paid",
     )
     db_session.add(order)
@@ -341,11 +322,7 @@ async def test_get_my_payments(payment_client, db_session):
     db_session.add(user)
     await db_session.flush()
 
-    order = Order(
-        customer_email=user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -381,11 +358,7 @@ async def test_get_my_payments_excludes_other_users(
     db_session.add_all([user, other_user])
     await db_session.flush()
 
-    order = Order(
-        customer_email=other_user.email,
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order(other_user.email)
     db_session.add(order)
     await db_session.flush()
 
@@ -411,11 +384,7 @@ async def test_get_my_payments_requires_auth(client):
 
 @pytest.mark.asyncio
 async def test_admin_can_get_all_payments(client, db_session):
-    order = Order(
-        customer_email="customer@example.com",
-        total_price=Decimal("100.00"),
-        status="pending",
-    )
+    order = create_test_order("customer@example.com")
     db_session.add(order)
     await db_session.flush()
 

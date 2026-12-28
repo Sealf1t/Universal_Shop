@@ -40,6 +40,31 @@ async def create_test_product(db_session, name, price):
     return product
 
 
+async def add_to_cart(auth_client, product_id, quantity):
+    response = await auth_client.post(
+        "/cart/items",
+        json={
+            "product_id": product_id,
+            "quantity": quantity,
+        },
+    )
+    assert response.status_code == 200
+    return response
+
+
+async def create_checkout(auth_client):
+    return await auth_client.post(
+        "/orders/",
+        json={
+            "customer_name": "Test Customer",
+            "customer_phone": "+79990000000",
+            "delivery_method": "pickup",
+            "delivery_address": None,
+            "comment": "Test order",
+        },
+    )
+
+
 @pytest.mark.asyncio
 async def test_create_order_success(auth_client, db_session):
     await register_test_user(
@@ -53,24 +78,19 @@ async def test_create_order_success(auth_client, db_session):
         "25.00"
     )
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": product.id,
-                    "quantity": 2
-                }
-            ]
-        }
-    )
+    await add_to_cart(auth_client, product.id, 2)
+
+    response = await create_checkout(auth_client)
 
     assert response.status_code == 201
 
     data = response.json()
 
     assert data["id"] > 0
+    assert data["customer_name"] == "Test Customer"
     assert data["customer_email"] == "order@example.com"
+    assert data["customer_phone"] == "+79990000000"
+    assert data["delivery_method"] == "pickup"
     assert Decimal(data["total_price"]) == Decimal("50.00")
     assert data["status"] == "pending"
 
@@ -102,21 +122,10 @@ async def test_create_order_with_multiple_products(
         "20.00"
     )
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": socks.id,
-                    "quantity": 2
-                },
-                {
-                    "product_id": t_shirt.id,
-                    "quantity": 1
-                }
-            ]
-        }
-    )
+    await add_to_cart(auth_client, socks.id, 2)
+    await add_to_cart(auth_client, t_shirt.id, 1)
+
+    response = await create_checkout(auth_client)
 
     assert response.status_code == 201
 
@@ -138,28 +147,16 @@ async def test_create_order_with_multiple_products(
 
 
 @pytest.mark.asyncio
-async def test_create_order_rejects_nonexistent_product(
-    auth_client
-):
+async def test_create_order_rejects_empty_cart(auth_client):
     await register_test_user(
         auth_client,
-        "missing_product@example.com"
+        "empty_cart@example.com"
     )
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": 999999,
-                    "quantity": 1
-                }
-            ]
-        }
-    )
+    response = await create_checkout(auth_client)
 
-    assert response.status_code == 404
-    assert response.json()["detail"] == "Product 999999 not found"
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Cart is empty"
 
 
 @pytest.mark.asyncio
@@ -178,40 +175,29 @@ async def test_create_order_rejects_inactive_product(
         "25.00"
     )
 
+    await add_to_cart(auth_client, product.id, 1)
+
     product.is_active = False
     await db_session.commit()
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": product.id,
-                    "quantity": 1
-                }
-            ]
-        }
-    )
+    response = await create_checkout(auth_client)
 
-    assert response.status_code == 404
+    assert response.status_code == 400
     assert response.json()["detail"] == (
-        f"Product {product.id} not found"
+        f"Product {product.id} is unavailable"
     )
 
 
 @pytest.mark.asyncio
-async def test_create_order_without_authentication(
-    auth_client
-):
+async def test_create_order_without_authentication(auth_client):
     response = await auth_client.post(
         "/orders/",
         json={
-            "items": [
-                {
-                    "product_id": 1,
-                    "quantity": 1
-                }
-            ]
+            "customer_name": "Test Customer",
+            "customer_phone": "+79990000000",
+            "delivery_method": "pickup",
+            "delivery_address": None,
+            "comment": None,
         }
     )
 
@@ -235,17 +221,21 @@ async def test_create_order_ignores_client_price(
         "25.00"
     )
 
+    await add_to_cart(auth_client, product.id, 2)
+
+    checkout_data = {
+        "customer_name": "Test Customer",
+        "customer_phone": "+79990000000",
+        "delivery_method": "pickup",
+        "delivery_address": None,
+        "comment": None,
+        "price": "0.01",
+        "total_price": "0.01",
+    }
+
     response = await auth_client.post(
         "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": product.id,
-                    "quantity": 2,
-                    "price": "0.01"
-                }
-            ]
-        }
+        json=checkout_data
     )
 
     assert response.status_code == 201
@@ -272,29 +262,21 @@ async def test_order_preserves_product_price_snapshot(
         "25.00"
     )
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": product.id,
-                    "quantity": 2
-                }
-            ]
-        }
-    )
+    await add_to_cart(auth_client, product.id, 2)
+
+    response = await create_checkout(auth_client)
 
     assert response.status_code == 201
 
     order_id = response.json()["id"]
 
-    # Изменяем исходный товар после покупки
+    # Изменяем исходный товар после оформления заказа.
     product.name = "Updated Socks"
     product.price = Decimal("99.00")
 
     await db_session.commit()
 
-    # Получаем сохранённый заказ из базы
+    # Проверяем сохранённые данные заказа.
     result = await db_session.execute(
         select(Order)
         .options(selectinload(Order.items))
@@ -324,29 +306,17 @@ async def test_failed_order_is_not_saved(
         "25.00"
     )
 
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {
-                    "product_id": product.id,
-                    "quantity": 2
-                },
-                {
-                    "product_id": 999999,
-                    "quantity": 1
-                }
-            ]
-        }
-    )
+    await add_to_cart(auth_client, product.id, 2)
 
-    assert response.status_code == 404
+    # Делаем товар недоступным после добавления в корзину.
+    product.is_active = False
+    await db_session.commit()
 
-    # Проверяем, что заказ не попал в базу
-    result = await db_session.execute(
-        select(Order)
-    )
+    response = await create_checkout(auth_client)
 
+    assert response.status_code == 400
+
+    result = await db_session.execute(select(Order))
     orders = result.scalars().all()
 
     assert orders == []
@@ -354,43 +324,50 @@ async def test_failed_order_is_not_saved(
 
 @pytest.mark.asyncio
 async def test_get_my_orders_returns_only_current_user_orders(
-    auth_client, db_session
+    auth_client,
+    db_session
 ):
-    await register_test_user(auth_client, "orders_owner@example.com")
+    await register_test_user(
+        auth_client,
+        "orders_owner@example.com"
+    )
 
     product = await create_test_product(
-        db_session, "Test Socks", "25.00"
+        db_session,
+        "Test Socks",
+        "25.00"
     )
 
-    # Создаём заказ текущего пользователя через API.
-    response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {"product_id": product.id, "quantity": 2}
-            ]
-        },
-    )
+    # Создаём заказ текущего пользователя через корзину.
+    await add_to_cart(auth_client, product.id, 2)
+    response = await create_checkout(auth_client)
+
     assert response.status_code == 201
 
-    # Добавляем заказ другого пользователя напрямую в тестовую БД.
+    # Создаём заказ другого пользователя напрямую в тестовой БД.
     other_order = Order(
+        customer_name="Another Customer",
         customer_email="another_user@example.com",
+        customer_phone="+79991111111",
+        delivery_method="pickup",
+        delivery_address=None,
+        comment=None,
         total_price=Decimal("100.00"),
         status="pending",
     )
+
     db_session.add(other_order)
     await db_session.commit()
 
     response = await auth_client.get("/orders/")
 
     assert response.status_code == 200
+
     orders = response.json()
 
     assert len(orders) == 1
     assert orders[0]["customer_email"] == "orders_owner@example.com"
     assert orders[0]["total_price"] == "50.00"
-
 
 @pytest.mark.asyncio
 async def test_get_my_orders_requires_authentication(client):
@@ -401,22 +378,23 @@ async def test_get_my_orders_requires_authentication(client):
 
 @pytest.mark.asyncio
 async def test_get_order_success(auth_client, db_session):
-    await register_test_user(auth_client, "get_order@example.com")
+    await register_test_user(
+        auth_client,
+        "get_order@example.com"
+    )
 
     product = await create_test_product(
-        db_session, "Test Product", "30.00"
+        db_session,
+        "Test Product",
+        "30.00"
     )
 
-    create_response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {"product_id": product.id, "quantity": 2}
-            ]
-        },
-    )
+    await add_to_cart(auth_client, product.id, 2)
+
+    create_response = await create_checkout(auth_client)
 
     assert create_response.status_code == 201
+
     order_id = create_response.json()["id"]
 
     response = await auth_client.get(f"/orders/{order_id}")
@@ -448,18 +426,12 @@ async def test_user_cannot_get_another_users_order(
         db_session, "Private Product", "40.00"
     )
 
-    create_response = await auth_client.post(
-        "/orders/",
-        json={
-            "items": [
-                {"product_id": product.id, "quantity": 1}
-            ]
-        },
-    )
+    await add_to_cart(auth_client, product.id, 1)
+    create_response = await create_checkout(auth_client)
 
+    assert create_response.status_code == 201
     order_id = create_response.json()["id"]
 
-    # Выходим из аккаунта.
     csrf_response = await auth_client.get("/auth/csrf")
     csrf_token = csrf_response.json()["csrf_token"]
 
@@ -470,7 +442,6 @@ async def test_user_cannot_get_another_users_order(
 
     assert logout_response.status_code == 200
 
-    # Регистрируем другого пользователя.
     await register_test_user(auth_client, "other_user@example.com")
 
     response = await auth_client.get(f"/orders/{order_id}")
@@ -487,11 +458,10 @@ async def test_cancel_order_success(auth_client, db_session):
         db_session, "Cancel Product", "30.00"
     )
 
-    create_response = await auth_client.post(
-        "/orders/",
-        json={"items": [{"product_id": product.id, "quantity": 1}]},
-    )
+    await add_to_cart(auth_client, product.id, 1)
+    create_response = await create_checkout(auth_client)
 
+    assert create_response.status_code == 201
     order_id = create_response.json()["id"]
 
     response = await auth_client.patch(
@@ -521,11 +491,10 @@ async def test_user_cannot_cancel_another_users_order(
         db_session, "Private Cancel Product", "40.00"
     )
 
-    create_response = await auth_client.post(
-        "/orders/",
-        json={"items": [{"product_id": product.id, "quantity": 1}]},
-    )
+    await add_to_cart(auth_client, product.id, 1)
+    create_response = await create_checkout(auth_client)
 
+    assert create_response.status_code == 201
     order_id = create_response.json()["id"]
 
     csrf_response = await auth_client.get("/auth/csrf")
@@ -535,9 +504,13 @@ async def test_user_cannot_cancel_another_users_order(
         "/auth/logout",
         headers={"X-CSRF-Token": csrf_token},
     )
+
     assert logout_response.status_code == 200
 
-    await register_test_user(auth_client, "other_cancel_user@example.com")
+    await register_test_user(
+        auth_client,
+        "other_cancel_user@example.com"
+    )
 
     response = await auth_client.patch(
         f"/orders/{order_id}/cancel"
@@ -548,7 +521,8 @@ async def test_user_cannot_cancel_another_users_order(
 
 @pytest.mark.asyncio
 async def test_cancel_order_with_non_pending_status_returns_400(
-    auth_client, db_session
+    auth_client,
+    db_session
 ):
     await register_test_user(auth_client, "paid_order@example.com")
 
@@ -556,10 +530,11 @@ async def test_cancel_order_with_non_pending_status_returns_400(
         db_session, "Paid Product", "50.00"
     )
 
-    create_response = await auth_client.post(
-        "/orders/",
-        json={"items": [{"product_id": product.id, "quantity": 1}]},
-    )
+    await add_to_cart(auth_client, product.id, 1)
+
+    create_response = await create_checkout(auth_client)
+
+    assert create_response.status_code == 201
 
     order_id = create_response.json()["id"]
 
@@ -573,3 +548,33 @@ async def test_cancel_order_with_non_pending_status_returns_400(
 
     assert response.status_code == 400
     assert response.json()["detail"] == "Order cannot be cancelled"
+
+
+@pytest.mark.asyncio
+async def test_checkout_clears_cart(
+    auth_client,
+    db_session
+):
+    await register_test_user(
+        auth_client,
+        "checkout_cart@example.com"
+    )
+
+    product = await create_test_product(
+        db_session,
+        "Checkout Socks",
+        "25.00"
+    )
+
+    await add_to_cart(auth_client, product.id, 2)
+
+    checkout_response = await create_checkout(auth_client)
+
+    assert checkout_response.status_code == 201
+    assert len(checkout_response.json()["items"]) == 1
+
+    cart_response = await auth_client.get("/cart/")
+
+    assert cart_response.status_code == 200
+    assert cart_response.json()["items"] == []
+    assert Decimal(cart_response.json()["total_price"]) == Decimal("0.00")

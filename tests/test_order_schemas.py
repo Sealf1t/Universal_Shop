@@ -91,13 +91,18 @@ def test_order_response_from_attributes():
     )
 
     order_data = SimpleNamespace(
-        id=1,
-        customer_email="customer@example.com",
-        total_price=Decimal("50.00"),
-        status="pending",
-        created_at=datetime(2026, 1, 1),
-        items=[item_data]
-    )
+    id=1,
+    customer_name="Test Customer",
+    customer_email="customer@example.com",
+    customer_phone="+79990000000",
+    delivery_method="pickup",
+    delivery_address=None,
+    comment=None,
+    total_price=Decimal("50.00"),
+    status="pending",
+    created_at=datetime(2026, 1, 1),
+    items=[item_data]
+)
 
     order = OrderResponse.model_validate(order_data)
 
