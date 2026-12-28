@@ -415,3 +415,27 @@ async def test_get_my_payments_requires_auth(client):
     response = await client.get("/payments/")
 
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_admin_can_get_all_payments(client, db_session):
+    order = Order(
+        customer_email="customer@example.com",
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+    db_session.add(order)
+    await db_session.flush()
+
+    payment = Payment(
+        order_id=order.id,
+        status="pending",
+    )
+    db_session.add(payment)
+    await db_session.commit()
+
+    response = await client.get("/payments/admin/all")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["status"] == "pending"

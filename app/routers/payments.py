@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database.connection import get_db
 from app.database.models import Order, Payment, User
 from app.schemas.payments import PaymentCreate, PaymentResponse
-from app.services.dependencies import get_current_user
+from app.services.dependencies import get_current_user, get_current_admin
 
 
 router = APIRouter(prefix="/payments", tags=["Payments"])
@@ -150,6 +150,17 @@ async def get_my_payments(
         select(Payment).join(Order).where(Order.customer_email == user.email).order_by(Payment.id.desc())
     )
 
+    return result.scalars().all()
+
+
+@router.get("/admin/all", response_model=list[PaymentResponse])
+async def get_all_payments(
+    admin: User = Depends(get_current_admin),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(Payment).order_by(Payment.id.desc())
+    )
     return result.scalars().all()
 
 
