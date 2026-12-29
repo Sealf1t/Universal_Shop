@@ -765,3 +765,125 @@ async def test_search_products_returns_empty_list_when_not_found(client):
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_sort_products_by_price_ascending(client):
+    await client.post(
+        "/products/",
+        json={
+            "name": "Expensive Product",
+            "description": "Test",
+            "price": "300.00",
+            "category_id": None
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Cheap Product",
+            "description": "Test",
+            "price": "50.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        "/products/?sort=price_asc"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert products[0]["name"] == "Cheap Product"
+    assert products[1]["name"] == "Expensive Product"
+
+
+@pytest.mark.asyncio
+async def test_sort_products_by_price_descending(client):
+    await client.post(
+        "/products/",
+        json={
+            "name": "Cheap Product",
+            "description": "Test",
+            "price": "50.00",
+            "category_id": None
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Expensive Product",
+            "description": "Test",
+            "price": "300.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        "/products/?sort=price_desc"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert products[0]["name"] == "Expensive Product"
+    assert products[1]["name"] == "Cheap Product"
+
+
+@pytest.mark.asyncio
+async def test_sort_products_with_category_filter(client):
+    category_response = await client.post(
+        "/categories/",
+        json={
+            "name": "Electronics",
+            "slug": "electronics"
+        }
+    )
+    category_id = category_response.json()["id"]
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Expensive Keyboard",
+            "description": "Test",
+            "price": "300.00",
+            "category_id": category_id
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Cheap Keyboard",
+            "description": "Test",
+            "price": "50.00",
+            "category_id": category_id
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Other Product",
+            "description": "Test",
+            "price": "10.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        f"/products/?category_id={category_id}&sort=price_asc"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert len(products) == 2
+    assert products[0]["name"] == "Cheap Keyboard"
+    assert products[1]["name"] == "Expensive Keyboard"

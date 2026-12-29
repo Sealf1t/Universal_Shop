@@ -118,6 +118,7 @@ async def create_product(
 async def get_products(
     search: str | None = None,
     category_id: int | None = None,
+    sort: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Product).where(
@@ -133,6 +134,11 @@ async def get_products(
         query = query.where(
             Product.category_id == category_id
         )
+
+    if sort == "price_asc":
+        query = query.order_by(Product.price.asc())
+    elif sort == "price_desc":
+        query = query.order_by(Product.price.desc())
 
     result = await db.execute(query)
     products = result.scalars().all()
