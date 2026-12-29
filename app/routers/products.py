@@ -116,6 +116,7 @@ async def create_product(
     return product
 
 
+
 @router.get("/")
 async def get_products(
     search: str | None = None,
@@ -127,6 +128,16 @@ async def get_products(
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
+    if (
+        min_price is not None
+        and max_price is not None
+        and min_price > max_price
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="min_price cannot be greater than max_price"
+        )
+
     query = select(Product).where(
         Product.is_active.is_(True)
     )

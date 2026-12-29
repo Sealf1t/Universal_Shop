@@ -1063,3 +1063,11 @@ async def test_filter_products_by_price_range(client):
     products = response.json()["items"]
     assert len(products) == 1
     assert float(products[0]["price"]) == 150
+
+@pytest.mark.asyncio
+async def test_filter_products_invalid_price_range(client):
+    response = await client.get(
+        "/products/?min_price=500&max_price=100"
+    )
+
+    assert response.status_code == 422
