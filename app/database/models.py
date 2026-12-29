@@ -233,8 +233,9 @@ class Favorite(Base):
     __table_args__ = (
         UniqueConstraint(
             "user_id",
-            "product_id"
-        )
+            "product_id",
+            name="uq_user_favorite_product"
+        ),
     )
 
 
