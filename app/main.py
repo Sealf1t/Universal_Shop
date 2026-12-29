@@ -12,6 +12,8 @@ from app.routers.cart import router as cart_router
 from app.routers.orders import router as orders_router
 from app.routers.payments import router as payments_router
 
+from app.routers.favorites import router as favorites_router
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -27,6 +29,7 @@ app.include_router(categories_router)
 app.include_router(orders_router)
 app.include_router(payments_router)
 app.include_router(cart_router)
+app.include_router(favorites_router)
 
 
 @app.get("/")
