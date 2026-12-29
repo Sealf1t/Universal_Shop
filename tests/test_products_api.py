@@ -691,3 +691,77 @@ async def test_delete_image_from_wrong_product(
     )
 
     assert len(remaining.json()) == 1
+
+@pytest.mark.asyncio
+async def test_search_products_by_name(client):
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Keyboard",
+            "description": "Test keyboard",
+            "price": "100.00",
+            "category_id": None
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Wireless Mouse",
+            "description": "Test mouse",
+            "price": "50.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        "/products/?search=Keyboard"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert len(products) == 1
+    assert products[0]["name"] == "Gaming Keyboard"
+
+
+@pytest.mark.asyncio
+async def test_search_products_is_case_insensitive(client):
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Keyboard",
+            "description": "Test keyboard",
+            "price": "100.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        "/products/?search=gaming"
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 1
+    assert response.json()[0]["name"] == "Gaming Keyboard"
+
+
+@pytest.mark.asyncio
+async def test_search_products_returns_empty_list_when_not_found(client):
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Keyboard",
+            "description": "Test keyboard",
+            "price": "100.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        "/products/?search=Phone"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
