@@ -5,7 +5,7 @@ from fastapi import (
     UploadFile,
     File,
 )
-from sqlalchemy import select
+from sqlalchemy import select   
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -113,13 +113,22 @@ async def create_product(
 
     return product
 
+
 @router.get("/")
 async def get_products(
+    search: str | None = None,
     db: AsyncSession = Depends(get_db),
 ):
-    result = await db.execute(
-        select(Product).where(Product.is_active.is_(True))
+    query = select(Product).where(
+        Product.is_active.is_(True)
     )
+
+    if search:
+        query = query.where(
+            Product.name.ilike(f"%{search.strip()}%")
+        )
+
+    result = await db.execute(query)
 
     products = result.scalars().all()
 
