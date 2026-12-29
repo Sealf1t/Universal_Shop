@@ -948,3 +948,20 @@ async def test_get_products_with_limit_and_offset(client):
     assert len(response.json()) == 2
     assert response.json()[0]["name"] == "Product 2"
     assert response.json()[1]["name"] == "Product 3"
+
+@pytest.mark.asyncio
+async def test_get_products_rejects_zero_limit(client):
+    response = await client.get("/products/?limit=0")
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_get_products_rejects_too_large_limit(client):
+    response = await client.get("/products/?limit=101")
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_get_products_rejects_negative_offset(client):
+    response = await client.get("/products/?offset=-1")
+    assert response.status_code == 422

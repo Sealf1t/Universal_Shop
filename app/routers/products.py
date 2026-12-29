@@ -7,6 +7,7 @@ from fastapi import (
     HTTPException,
     UploadFile,
     File,
+    Query
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -119,8 +120,8 @@ async def get_products(
     search: str | None = None,
     category_id: int | None = None,
     sort: str | None = None,
-    limit: int = 10,
-    offset: int = 0,
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Product).where(
