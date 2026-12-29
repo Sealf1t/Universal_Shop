@@ -23,7 +23,11 @@ async def test_get_products_empty(client):
     response = await client.get("/products/")
 
     assert response.status_code == 200
-    assert response.json() == []
+    data = response.json()
+    assert data["items"] == []
+    assert data["total"] == 0
+    assert data["limit"] == 10
+    assert data["offset"] == 0
 
 @pytest.mark.asyncio
 async def test_create_product(client):
@@ -63,11 +67,13 @@ async def test_get_products_returns_created_product(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    data = response.json()
+    products = data["items"]
 
     assert len(products) == 1
     assert products[0]["name"] == "Test Socks"
     assert products[0]["price"] == "25.00"
+    assert data["total"] == 1
 
 
 @pytest.mark.asyncio
@@ -156,7 +162,8 @@ async def test_deactivate_product(client):
     list_response = await client.get("/products/")
 
     assert list_response.status_code == 200
-    assert list_response.json() == []
+    assert list_response.json()["items"] == []
+    assert list_response.json()["total"] == 0
 
 @pytest.mark.asyncio
 async def test_get_product_not_found(client):
@@ -720,7 +727,7 @@ async def test_search_products_by_name(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert len(products) == 1
     assert products[0]["name"] == "Gaming Keyboard"
@@ -743,8 +750,9 @@ async def test_search_products_is_case_insensitive(client):
     )
 
     assert response.status_code == 200
-    assert len(response.json()) == 1
-    assert response.json()[0]["name"] == "Gaming Keyboard"
+    products = response.json()["items"]
+    assert len(products) == 1
+    assert products[0]["name"] == "Gaming Keyboard"
 
 
 @pytest.mark.asyncio
@@ -764,7 +772,8 @@ async def test_search_products_returns_empty_list_when_not_found(client):
     )
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json()["items"] == []
+    assert response.json()["total"] == 0
 
 
 @pytest.mark.asyncio
@@ -795,7 +804,7 @@ async def test_sort_products_by_price_ascending(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert products[0]["name"] == "Cheap Product"
     assert products[1]["name"] == "Expensive Product"
@@ -829,7 +838,7 @@ async def test_sort_products_by_price_descending(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert products[0]["name"] == "Expensive Product"
     assert products[1]["name"] == "Cheap Product"
@@ -882,7 +891,7 @@ async def test_sort_products_with_category_filter(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert len(products) == 2
     assert products[0]["name"] == "Cheap Keyboard"
@@ -904,7 +913,11 @@ async def test_get_products_with_limit(client):
     response = await client.get("/products/?limit=2")
 
     assert response.status_code == 200
-    assert len(response.json()) == 2
+    data = response.json()
+    assert len(data["items"]) == 2
+    assert data["total"] == 5
+    assert data["limit"] == 2
+    assert data["offset"] == 0
 
 
 @pytest.mark.asyncio
@@ -923,8 +936,11 @@ async def test_get_products_with_offset(client):
     response = await client.get("/products/?offset=2")
 
     assert response.status_code == 200
-    assert len(response.json()) == 3
-    assert response.json()[0]["name"] == "Product 2"
+    data = response.json()
+    assert len(data["items"]) == 3
+    assert data["items"][0]["name"] == "Product 2"
+    assert data["total"] == 5
+    assert data["offset"] == 2
 
 
 @pytest.mark.asyncio
@@ -945,9 +961,15 @@ async def test_get_products_with_limit_and_offset(client):
     )
 
     assert response.status_code == 200
-    assert len(response.json()) == 2
-    assert response.json()[0]["name"] == "Product 2"
-    assert response.json()[1]["name"] == "Product 3"
+
+    data = response.json()
+
+    assert len(data["items"]) == 2
+    assert data["items"][0]["name"] == "Product 2"
+    assert data["items"][1]["name"] == "Product 3"
+    assert data["total"] == 5
+    assert data["limit"] == 2
+    assert data["offset"] == 2
 
 @pytest.mark.asyncio
 async def test_get_products_rejects_zero_limit(client):

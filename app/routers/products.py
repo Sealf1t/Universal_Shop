@@ -7,9 +7,9 @@ from fastapi import (
     HTTPException,
     UploadFile,
     File,
-    Query
+    Query,
 )
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
@@ -138,25 +138,40 @@ async def get_products(
             Product.category_id == category_id
         )
 
+    # Считаем общее количество товаров до пагинации.
+    count_query = select(func.count()).select_from(
+        query.order_by(None).subquery()
+    )
+
+    count_result = await db.execute(count_query)
+    total = count_result.scalar_one()
+
+    # Применяем сортировку и пагинацию.
     if sort == "price_asc":
         query = query.order_by(Product.price.asc())
     elif sort == "price_desc":
         query = query.order_by(Product.price.desc())
 
     query = query.limit(limit).offset(offset)
+
     result = await db.execute(query)
     products = result.scalars().all()
 
-    return [
-        {
-            "id": product.id,
-            "name": product.name,
-            "description": product.description,
-            "price": str(product.price),
-            "category_id": product.category_id,
-        }
-        for product in products
-    ]
+    return {
+        "items": [
+            {
+                "id": product.id,
+                "name": product.name,
+                "description": product.description,
+                "price": str(product.price),
+                "category_id": product.category_id,
+            }
+            for product in products
+        ],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 @router.get("/{product_id}")
@@ -260,7 +275,7 @@ async def delete_product_image(
     result = await db.execute(
         select(ProductImage).where(
             ProductImage.id == image_id,
-            ProductImage.product_id == product_id
+            ProductImage.product_id == product_id,
         )
     )
 
@@ -269,7 +284,7 @@ async def delete_product_image(
     if image is None:
         raise HTTPException(
             status_code=404,
-            detail="Image not found"
+            detail="Image not found",
         )
 
     image_path = Path("uploads") / Path(image.image_path).name

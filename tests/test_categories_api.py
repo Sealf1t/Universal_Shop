@@ -296,7 +296,7 @@ async def test_filter_products_by_category(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert len(products) == 1
     assert products[0]["name"] == "Gaming Keyboard"
@@ -319,7 +319,8 @@ async def test_filter_products_returns_empty_for_unused_category(client):
     )
 
     assert response.status_code == 200
-    assert response.json() == []
+    assert response.json()["items"] == []
+    assert response.json()["total"] == 0
 
 
 @pytest.mark.asyncio
@@ -359,7 +360,7 @@ async def test_search_products_with_category_filter(client):
 
     assert response.status_code == 200
 
-    products = response.json()
+    products = response.json()["items"]
 
     assert len(products) == 1
     assert products[0]["name"] == "Gaming Keyboard"
