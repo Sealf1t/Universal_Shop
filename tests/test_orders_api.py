@@ -578,3 +578,65 @@ async def test_checkout_clears_cart(
     assert cart_response.status_code == 200
     assert cart_response.json()["items"] == []
     assert Decimal(cart_response.json()["total_price"]) == Decimal("0.00")
+
+
+@pytest.mark.asyncio
+async def test_get_my_orders_returns_empty_list(auth_client):
+    await register_test_user(
+        auth_client,
+        "no_orders@example.com",
+    )
+
+    response = await auth_client.get("/orders/")
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_get_my_orders_sorted_newest_first(
+    auth_client,
+    db_session,
+):
+    await register_test_user(
+        auth_client,
+        "order_sort@example.com",
+    )
+
+    first_order = Order(
+        customer_name="First Customer",
+        customer_email="order_sort@example.com",
+        customer_phone="+79990000001",
+        delivery_method="pickup",
+        delivery_address=None,
+        comment=None,
+        total_price=Decimal("100.00"),
+        status="pending",
+    )
+
+    second_order = Order(
+        customer_name="Second Customer",
+        customer_email="order_sort@example.com",
+        customer_phone="+79990000002",
+        delivery_method="pickup",
+        delivery_address=None,
+        comment=None,
+        total_price=Decimal("200.00"),
+        status="pending",
+    )
+
+    db_session.add(first_order)
+    await db_session.commit()
+
+    db_session.add(second_order)
+    await db_session.commit()
+
+    response = await auth_client.get("/orders/")
+
+    assert response.status_code == 200
+
+    orders = response.json()
+
+    assert len(orders) == 2
+    assert orders[0]["id"] == second_order.id
+    assert orders[1]["id"] == first_order.id
