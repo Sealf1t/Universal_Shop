@@ -887,3 +887,64 @@ async def test_sort_products_with_category_filter(client):
     assert len(products) == 2
     assert products[0]["name"] == "Cheap Keyboard"
     assert products[1]["name"] == "Expensive Keyboard"
+
+@pytest.mark.asyncio
+async def test_get_products_with_limit(client):
+    for i in range(5):
+        await client.post(
+            "/products/",
+            json={
+                "name": f"Product {i}",
+                "description": "Test",
+                "price": "25.00",
+                "category_id": None
+            }
+        )
+
+    response = await client.get("/products/?limit=2")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+
+@pytest.mark.asyncio
+async def test_get_products_with_offset(client):
+    for i in range(5):
+        await client.post(
+            "/products/",
+            json={
+                "name": f"Product {i}",
+                "description": "Test",
+                "price": "25.00",
+                "category_id": None
+            }
+        )
+
+    response = await client.get("/products/?offset=2")
+
+    assert response.status_code == 200
+    assert len(response.json()) == 3
+    assert response.json()[0]["name"] == "Product 2"
+
+
+@pytest.mark.asyncio
+async def test_get_products_with_limit_and_offset(client):
+    for i in range(5):
+        await client.post(
+            "/products/",
+            json={
+                "name": f"Product {i}",
+                "description": "Test",
+                "price": "25.00",
+                "category_id": None
+            }
+        )
+
+    response = await client.get(
+        "/products/?limit=2&offset=2"
+    )
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+    assert response.json()[0]["name"] == "Product 2"
+    assert response.json()[1]["name"] == "Product 3"

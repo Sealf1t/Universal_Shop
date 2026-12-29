@@ -119,6 +119,8 @@ async def get_products(
     search: str | None = None,
     category_id: int | None = None,
     sort: str | None = None,
+    limit: int = 10,
+    offset: int = 0,
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Product).where(
@@ -140,6 +142,7 @@ async def get_products(
     elif sort == "price_desc":
         query = query.order_by(Product.price.desc())
 
+    query = query.limit(limit).offset(offset)
     result = await db.execute(query)
     products = result.scalars().all()
 
