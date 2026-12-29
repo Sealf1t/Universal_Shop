@@ -987,3 +987,79 @@ async def test_get_products_rejects_too_large_limit(client):
 async def test_get_products_rejects_negative_offset(client):
     response = await client.get("/products/?offset=-1")
     assert response.status_code == 422
+
+@pytest.mark.asyncio
+async def test_filter_products_by_min_price(client):
+    for name, price in [
+        ("Cheap Product", "50.00"),
+        ("Medium Product", "150.00"),
+        ("Expensive Product", "300.00"),
+    ]:
+        await client.post(
+            "/products/",
+            json={
+                "name": name,
+                "description": "Test",
+                "price": price,
+                "category_id": None
+            }
+        )
+
+    response = await client.get("/products/?min_price=100")
+
+    assert response.status_code == 200
+    products = response.json()["items"]
+    assert len(products) == 2
+    assert all(float(p["price"]) >= 100 for p in products)
+
+
+@pytest.mark.asyncio
+async def test_filter_products_by_max_price(client):
+    for name, price in [
+        ("Cheap Product", "50.00"),
+        ("Medium Product", "150.00"),
+        ("Expensive Product", "300.00"),
+    ]:
+        await client.post(
+            "/products/",
+            json={
+                "name": name,
+                "description": "Test",
+                "price": price,
+                "category_id": None
+            }
+        )
+
+    response = await client.get("/products/?max_price=100")
+
+    assert response.status_code == 200
+    products = response.json()["items"]
+    assert len(products) == 1
+    assert float(products[0]["price"]) == 50
+
+
+@pytest.mark.asyncio
+async def test_filter_products_by_price_range(client):
+    for name, price in [
+        ("Cheap Product", "50.00"),
+        ("Medium Product", "150.00"),
+        ("Expensive Product", "300.00"),
+    ]:
+        await client.post(
+            "/products/",
+            json={
+                "name": name,
+                "description": "Test",
+                "price": price,
+                "category_id": None
+            }
+        )
+
+    response = await client.get(
+        "/products/?min_price=100&max_price=200"
+    )
+
+    assert response.status_code == 200
+    products = response.json()["items"]
+    assert len(products) == 1
+    assert float(products[0]["price"]) == 150

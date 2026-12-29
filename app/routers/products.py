@@ -1,3 +1,4 @@
+from decimal import Decimal
 
 from pathlib import Path
 
@@ -120,6 +121,8 @@ async def get_products(
     search: str | None = None,
     category_id: int | None = None,
     sort: str | None = None,
+    min_price: Decimal | None = None,
+    max_price: Decimal | None = None,
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
@@ -137,6 +140,12 @@ async def get_products(
         query = query.where(
             Product.category_id == category_id
         )
+
+    if min_price is not None:
+        query = query.where(Product.price >= min_price)
+
+    if max_price is not None:
+        query = query.where(Product.price <= max_price)
 
     # Считаем общее количество товаров до пагинации.
     count_query = select(func.count()).select_from(
