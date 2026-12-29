@@ -8,7 +8,8 @@ from sqlalchemy import (
     Text,
     ForeignKey,
     Numeric,
-    DateTime
+    DateTime,
+    UniqueConstraint
 )
 
 from sqlalchemy.orm import (
@@ -207,6 +208,35 @@ class CartItem(Base):
     )
 
     product = relationship("Product")
+
+
+class Favorite:
+    __tablename__ = "favorites"
+
+    id: Mapped[int] = mapped_column(
+        primary_key=True
+    )
+
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id")
+    )
+
+    product_id: Mapped[int] = mapped_column(
+        ForeignKey("products.id")
+    )
+
+    user = relationship(User)
+
+    product = relationship(Product)
+
+    __table_args__ = (
+        UniqueConstraint(
+            user_id,
+            product_id
+        )
+    )
+
 
 
 class Order(Base):
