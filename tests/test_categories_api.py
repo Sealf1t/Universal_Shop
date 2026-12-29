@@ -258,3 +258,108 @@ async def test_regular_user_cannot_modify_categories(auth_client):
     assert create_response.status_code == 403
     assert update_response.status_code == 403
     assert delete_response.status_code == 403
+
+@pytest.mark.asyncio
+async def test_filter_products_by_category(client):
+    category_response = await client.post(
+        "/categories/",
+        json={
+            "name": "Electronics",
+            "slug": "electronics"
+        }
+    )
+    category_id = category_response.json()["id"]
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Keyboard",
+            "description": "Keyboard",
+            "price": "100.00",
+            "category_id": category_id
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Regular Socks",
+            "description": "Socks",
+            "price": "20.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        f"/products/?category_id={category_id}"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert len(products) == 1
+    assert products[0]["name"] == "Gaming Keyboard"
+    assert products[0]["category_id"] == category_id
+
+
+@pytest.mark.asyncio
+async def test_filter_products_returns_empty_for_unused_category(client):
+    category_response = await client.post(
+        "/categories/",
+        json={
+            "name": "Clothing",
+            "slug": "clothing"
+        }
+    )
+    category_id = category_response.json()["id"]
+
+    response = await client.get(
+        f"/products/?category_id={category_id}"
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_search_products_with_category_filter(client):
+    category_response = await client.post(
+        "/categories/",
+        json={
+            "name": "Electronics",
+            "slug": "electronics"
+        }
+    )
+    category_id = category_response.json()["id"]
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Keyboard",
+            "description": "Keyboard",
+            "price": "100.00",
+            "category_id": category_id
+        }
+    )
+
+    await client.post(
+        "/products/",
+        json={
+            "name": "Gaming Mouse",
+            "description": "Mouse",
+            "price": "50.00",
+            "category_id": None
+        }
+    )
+
+    response = await client.get(
+        f"/products/?search=Gaming&category_id={category_id}"
+    )
+
+    assert response.status_code == 200
+
+    products = response.json()
+
+    assert len(products) == 1
+    assert products[0]["name"] == "Gaming Keyboard"
