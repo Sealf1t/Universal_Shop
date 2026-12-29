@@ -210,7 +210,7 @@ class CartItem(Base):
     product = relationship("Product")
 
 
-class Favorite:
+class Favorite(Base):
     __tablename__ = "favorites"
 
     id: Mapped[int] = mapped_column(
