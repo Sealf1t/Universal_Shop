@@ -1,3 +1,6 @@
+
+from pathlib import Path
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -5,11 +8,11 @@ from fastapi import (
     UploadFile,
     File,
 )
-from sqlalchemy import select   
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.connection import get_db
-from app.database.models import Product, ProductImage, Category 
+from app.database.models import Product, ProductImage, Category
 from app.schemas.products import (
     ProductCreate,
     ProductUpdate,
@@ -18,13 +21,11 @@ from app.schemas.products import (
 from app.services.dependencies import get_current_admin
 from app.services.image_service import save_image
 
-from pathlib import Path
 
 router = APIRouter(
     prefix="/products",
     tags=["Products"],
 )
-
 
 
 @router.patch("/{product_id}", response_model=ProductResponse)
@@ -63,7 +64,7 @@ async def update_product(
     await db.refresh(product)
 
     return product
-    
+
 
 @router.delete("/{product_id}", status_code=204)
 async def deactivate_product(
@@ -90,7 +91,6 @@ async def create_product(
     admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-
     if product_data.category_id is not None:
         category = await db.get(Category, product_data.category_id)
 
@@ -99,7 +99,7 @@ async def create_product(
                 status_code=404,
                 detail="Category not found",
             )
-    
+
     product = Product(
         name=product_data.name.strip(),
         description=product_data.description,
@@ -117,19 +117,24 @@ async def create_product(
 @router.get("/")
 async def get_products(
     search: str | None = None,
+    category_id: int | None = None,
     db: AsyncSession = Depends(get_db),
 ):
     query = select(Product).where(
         Product.is_active.is_(True)
     )
 
-    if search:
+    if search and search.strip():
         query = query.where(
             Product.name.ilike(f"%{search.strip()}%")
         )
 
-    result = await db.execute(query)
+    if category_id is not None:
+        query = query.where(
+            Product.category_id == category_id
+        )
 
+    result = await db.execute(query)
     products = result.scalars().all()
 
     return [
@@ -179,7 +184,6 @@ async def upload_product_image(
     admin=Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    
     product = await db.get(Product, product_id)
 
     if product is None:
@@ -203,6 +207,7 @@ async def upload_product_image(
         "message": "Image uploaded",
         "image": image.image_path,
     }
+
 
 @router.get("/{product_id}/images")
 async def get_product_images(
